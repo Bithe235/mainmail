@@ -70,6 +70,9 @@ declare module 'imapflow' {
     ): Promise<FetchedMessage>;
     messageDelete(range: string, options?: { uid?: boolean }): Promise<boolean>;
     messageMove(range: string, destination: string, options?: { uid?: boolean }): Promise<object>;
-    append(path: string, content: string | Buffer, flags?: string[], idate?: Date): Promise<any>;
+    messageFlagsAdd(range: string, flags: string[], options?: { uid?: boolean }): Promise<boolean>;
+    messageFlagsRemove(range: string, flags: string[], options?: { uid?: boolean }): Promise<boolean>;
+    messageFlagsSet(range: string, flags: string[], options?: { uid?: boolean }): Promise<boolean>;
+    append(path: string, content: string | Buffer, flags?: string[], idate?: Date): Promise<{ uid?: number; seq?: number } | unknown>;
   }
 }

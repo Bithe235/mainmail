@@ -8,6 +8,10 @@ interface EmailListProps {
   activeFolder: string;
   selectedUid?: number;
   onSelect: (email: EmailMessage) => void;
+  width?: number;
+  onToggleRead?: (uid: number, targetSeen: boolean) => void;
+  onMarkAllRead?: () => void;
+  markingAllRead?: boolean;
 }
 
 function formatDate(dateStr: string): string {
@@ -35,14 +39,59 @@ const folderTitles: Record<string, string> = {
   spam: '⚠ Spam',
 };
 
-export default function EmailList({ emails, loading, activeFolder, selectedUid, onSelect }: EmailListProps) {
+export default function EmailList({
+  emails,
+  loading,
+  activeFolder,
+  selectedUid,
+  onSelect,
+  width,
+  onToggleRead,
+  onMarkAllRead,
+  markingAllRead = false,
+}: EmailListProps) {
+  const unreadCount = emails.filter((e) => !e.seen).length;
+
   return (
-    <div className="email-list">
+    <div
+      className="email-list"
+      style={width !== undefined ? { width, minWidth: width, maxWidth: width } : undefined}
+    >
       <div className="email-list-header">
         <div className="folder-title">
           <span>{folderTitles[activeFolder] || activeFolder}</span>
         </div>
-        <span className="email-count">{emails.length} messages</span>
+        <div className="email-list-header-right">
+          <span className="email-count">{emails.length} msgs</span>
+          {onMarkAllRead && (
+            <button
+              type="button"
+              className={`btn-sketch-sm mark-all-read-btn ${unreadCount > 0 ? 'has-unread' : 'all-read'}`}
+              onClick={onMarkAllRead}
+              disabled={unreadCount === 0 || markingAllRead || loading}
+              title={
+                unreadCount > 0
+                  ? `Mark ${unreadCount} unread email${unreadCount > 1 ? 's' : ''} as read`
+                  : 'All emails in this folder are marked as read'
+              }
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                width="14"
+                height="14"
+              >
+                <polyline points="20 6 9 17 4 12" />
+                <polyline points="23 10 12 21 10 19" />
+              </svg>
+              <span>{markingAllRead ? 'Marking...' : unreadCount > 0 ? `Read All (${unreadCount})` : 'All Read'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (
@@ -72,7 +121,19 @@ export default function EmailList({ emails, loading, activeFolder, selectedUid, 
               onClick={() => onSelect(email)}
             >
               <div className="email-sender">
-                {activeFolder === 'sent' ? `To: ${sender}` : sender}
+                {!email.seen && (
+                  <span
+                    className="unread-badge-dot"
+                    title="Unread email (Click to mark as read)"
+                    onClick={(e) => {
+                      if (onToggleRead) {
+                        e.stopPropagation();
+                        onToggleRead(email.uid, true);
+                      }
+                    }}
+                  />
+                )}
+                <span className="sender-text">{activeFolder === 'sent' ? `To: ${sender}` : sender}</span>
               </div>
               <div className="email-subject">{email.subject}</div>
               <div className="email-meta">

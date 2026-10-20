@@ -10,8 +10,10 @@ export async function proxy(req: NextRequest) {
   // Ignored paths
   if (
     req.nextUrl.pathname.startsWith('/_next') ||
+    req.nextUrl.pathname.startsWith('/__nextjs') ||
     req.nextUrl.pathname.startsWith('/favicon.ico') ||
-    req.nextUrl.pathname.startsWith('/public')
+    req.nextUrl.pathname.startsWith('/public') ||
+    /\.(?:svg|png|jpg|jpeg|gif|webp|woff|woff2|ico|css|js)$/i.test(req.nextUrl.pathname)
   ) {
     return NextResponse.next();
   }
@@ -19,10 +21,10 @@ export async function proxy(req: NextRequest) {
   // If user has no valid token
   let error = false;
   try {
-    if (!token) throw new Error("No token");
+    if (!token) throw new Error('No token');
     const payload = await verifyJWT(token);
-    if (!payload) throw new Error("Invalid token");
-  } catch (err) {
+    if (!payload) throw new Error('Invalid token');
+  } catch {
     error = true;
   }
 
@@ -46,5 +48,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!_next/static|_next/image|__nextjs|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff|woff2)$).*)'],
 };

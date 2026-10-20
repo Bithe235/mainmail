@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { getAccounts } from '@/lib/email-config';
 
 export async function GET() {

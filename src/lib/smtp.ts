@@ -2,6 +2,35 @@ import nodemailer from 'nodemailer';
 import { AccountConfig } from './email-config';
 import MailComposer from 'nodemailer/lib/mail-composer';
 
+export async function compileEmailMessage(
+  account: AccountConfig,
+  to: string,
+  subject: string,
+  body: string,
+  cc?: string,
+  bcc?: string,
+  attachments?: { filename: string; content: Buffer }[]
+): Promise<Buffer> {
+  const mailOptions = {
+    from: account.user,
+    to: to || undefined,
+    cc: cc || undefined,
+    bcc: bcc || undefined,
+    subject: subject || '(No Subject)',
+    text: body.includes('<') ? body.replace(/<[^>]+>/g, ' ') : body,
+    html: body.includes('<') ? body : undefined,
+    attachments: attachments || undefined,
+  };
+
+  const mail = new MailComposer(mailOptions);
+  return await new Promise((resolve, reject) => {
+    mail.compile().build((err: Error | null, message: Buffer) => {
+      if (err) reject(err);
+      else resolve(message);
+    });
+  });
+}
+
 export async function sendEmail(
   account: AccountConfig,
   to: string,
@@ -27,19 +56,12 @@ export async function sendEmail(
     cc: cc || undefined,
     bcc: bcc || undefined,
     subject,
-    text: body,
+    text: body.includes('<') ? body.replace(/<[^>]+>/g, ' ') : body,
     html: body.includes('<') ? body : undefined,
     attachments: attachments || undefined,
   };
 
-  const mail = new MailComposer(mailOptions);
-  const rawMessage: Buffer = await new Promise((resolve, reject) => {
-    mail.compile().build((err: Error | null, message: Buffer) => {
-      if (err) reject(err);
-      else resolve(message);
-    });
-  });
-
+  const rawMessage = await compileEmailMessage(account, to, subject, body, cc, bcc, attachments);
   const info = await transporter.sendMail(mailOptions);
 
   return { messageId: info.messageId, rawMessage };

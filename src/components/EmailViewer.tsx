@@ -8,6 +8,7 @@ interface EmailViewerProps {
   onDelete: (uid: number) => void;
   onReply: (email: EmailMessage) => void;
   onForward: (email: EmailMessage) => void;
+  onToggleRead?: (uid: number, targetSeen: boolean) => void;
 }
 
 function formatFullDate(dateStr: string): string {
@@ -31,7 +32,7 @@ function getAvatarColor(email: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
-export default function EmailViewer({ email, loading, onDelete, onReply, onForward }: EmailViewerProps) {
+export default function EmailViewer({ email, loading, onDelete, onReply, onForward, onToggleRead }: EmailViewerProps) {
   if (loading) {
     return (
       <div className="email-viewer">
@@ -83,6 +84,29 @@ export default function EmailViewer({ email, loading, onDelete, onReply, onForwa
             </svg>
             Forward
           </button>
+          {onToggleRead && (
+            <button
+              className="btn-sketch"
+              onClick={() => onToggleRead(email.uid, !email.seen)}
+              title={email.seen ? 'Mark as unread' : 'Mark as read'}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                {email.seen ? (
+                  <>
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                    <polyline points="22,6 12,13 2,6" />
+                  </>
+                ) : (
+                  <>
+                    <path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h9" />
+                    <polyline points="22,6 12,13 2,6" />
+                    <polyline points="16,19 19,22 23,17" />
+                  </>
+                )}
+              </svg>
+              {email.seen ? 'Mark unread' : 'Mark read'}
+            </button>
+          )}
           <button className="btn-sketch danger" onClick={() => onDelete(email.uid)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <polyline points="3,6 5,6 21,6" />
@@ -104,7 +128,7 @@ export default function EmailViewer({ email, loading, onDelete, onReply, onForwa
             <div className="email-detail-from-email">&lt;{fromEmail}&gt;</div>
             {email.to.length > 0 && (
               <div className="email-detail-from-email" style={{ marginTop: 2 }}>
-                To: {email.to.map(t => t.name || t.address).join(', ')}
+                To: {email.to.map((t) => t.name || t.address).join(', ')}
               </div>
             )}
           </div>

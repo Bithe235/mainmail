@@ -3,7 +3,7 @@ import { simpleParser } from 'mailparser';
 import { AccountConfig, FOLDER_MAP } from './email-config';
 import { EmailMessage } from '@/types/email';
 
-async function createClient(account: AccountConfig): Promise<ImapFlow> {
+export async function createClient(account: AccountConfig): Promise<ImapFlow> {
   const client = new ImapFlow({
     host: account.imap.host,
     port: account.imap.port,
@@ -76,7 +76,8 @@ export async function fetchEmails(
 export async function fetchEmailById(
   account: AccountConfig,
   folder: string,
-  uid: number
+  uid: number,
+  markAsSeen: boolean = true
 ): Promise<EmailMessage | null> {
   const client = await createClient(account);
   const imapFolder = FOLDER_MAP[folder] || folder;
@@ -93,6 +94,15 @@ export async function fetchEmailById(
 
       if (!msg || !msg.source) return null;
 
+      // Automatically mark as \Seen when fetched/opened
+      if (markAsSeen && !msg.flags.has('\\Seen')) {
+        try {
+          await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
+        } catch (flagErr) {
+          console.error('Failed to mark message as \\Seen:', flagErr);
+        }
+      }
+
       const parsed = await simpleParser(msg.source);
       const env = msg.envelope;
 
@@ -104,7 +114,7 @@ export async function fetchEmailById(
         to: (env.to || []).map(a => ({ name: a.name || '', address: a.address || '' })),
         cc: (env.cc || []).map(a => ({ name: a.name || '', address: a.address || '' })),
         date: env.date ? env.date.toISOString() : new Date().toISOString(),
-        seen: msg.flags.has('\\Seen'),
+        seen: markAsSeen ? true : msg.flags.has('\\Seen'),
         flagged: msg.flags.has('\\Flagged'),
         hasAttachments: (parsed.attachments?.length || 0) > 0,
         snippet: parsed.text?.substring(0, 200) || '',
@@ -114,6 +124,68 @@ export async function fetchEmailById(
     } finally {
       lock.release();
     }
+  } finally {
+    await client.logout();
+  }
+}
+
+export async function markEmailSeen(
+  account: AccountConfig,
+  folder: string,
+  uid: number,
+  seen: boolean
+): Promise<boolean> {
+  const client = await createClient(account);
+  const imapFolder = FOLDER_MAP[folder] || folder;
+
+  try {
+    const lock = await client.getMailboxLock(imapFolder);
+    try {
+      if (seen) {
+        await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
+      } else {
+        await client.messageFlagsRemove(String(uid), ['\\Seen'], { uid: true });
+      }
+      return true;
+    } finally {
+      lock.release();
+    }
+  } catch (err) {
+    console.error(`Failed to mark email ${uid} as seen=${seen}:`, err);
+    return false;
+  } finally {
+    await client.logout();
+  }
+}
+
+export async function markAllEmailsSeen(
+  account: AccountConfig,
+  folder: string,
+  uids?: number[]
+): Promise<boolean> {
+  const client = await createClient(account);
+  const imapFolder = FOLDER_MAP[folder] || folder;
+
+  try {
+    const mailbox = await client.status(imapFolder, { messages: true });
+    if (!mailbox.messages || mailbox.messages === 0) {
+      return true;
+    }
+
+    const lock = await client.getMailboxLock(imapFolder);
+    try {
+      if (uids && uids.length > 0) {
+        await client.messageFlagsAdd(uids.join(','), ['\\Seen'], { uid: true });
+      } else {
+        await client.messageFlagsAdd('1:*', ['\\Seen']);
+      }
+      return true;
+    } finally {
+      lock.release();
+    }
+  } catch (err) {
+    console.error(`Failed to mark all emails as seen in ${folder}:`, err);
+    return false;
   } finally {
     await client.logout();
   }
@@ -159,6 +231,60 @@ export async function saveToSentFolder(account: AccountConfig, rawMessage: Buffe
     }
   } catch (error) {
     console.error('Failed to append to sent folder:', error);
+    return false;
+  } finally {
+    await client.logout();
+  }
+}
+
+export async function saveDraftToImap(
+  account: AccountConfig,
+  rawMessage: Buffer | string,
+  previousUid?: number
+): Promise<{ success: boolean; uid?: number }> {
+  const client = await createClient(account);
+  const draftsFolder = FOLDER_MAP['drafts'] || 'Drafts';
+
+  try {
+    const lock = await client.getMailboxLock(draftsFolder);
+    try {
+      if (previousUid) {
+        try {
+          await client.messageDelete(String(previousUid), { uid: true });
+        } catch {
+          // Ignore if previous draft already gone
+        }
+      }
+      const res = await client.append(draftsFolder, rawMessage, ['\\Draft', '\\Seen'], new Date());
+      const newUid = res && typeof res === 'object' && 'uid' in res && typeof (res as { uid?: unknown }).uid === 'number'
+        ? (res as { uid: number }).uid
+        : undefined;
+      return { success: true, uid: newUid };
+    } finally {
+      lock.release();
+    }
+  } catch (error) {
+    console.error('Failed to append draft to IMAP:', error);
+    return { success: false };
+  } finally {
+    await client.logout();
+  }
+}
+
+export async function deleteDraftFromImap(account: AccountConfig, uid: number): Promise<boolean> {
+  const client = await createClient(account);
+  const draftsFolder = FOLDER_MAP['drafts'] || 'Drafts';
+
+  try {
+    const lock = await client.getMailboxLock(draftsFolder);
+    try {
+      await client.messageDelete(String(uid), { uid: true });
+      return true;
+    } finally {
+      lock.release();
+    }
+  } catch (error) {
+    console.error('Failed to delete draft from IMAP:', error);
     return false;
   } finally {
     await client.logout();

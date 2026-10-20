@@ -12,6 +12,8 @@ interface SidebarProps {
   onAccountChange: (id: number) => void;
   onFolderChange: (folder: string) => void;
   onCompose: () => void;
+  width?: number;
+  isCollapsed?: boolean;
 }
 
 const folders = [
@@ -75,6 +77,8 @@ export default function Sidebar({
   onAccountChange,
   onFolderChange,
   onCompose,
+  width,
+  isCollapsed = false,
 }: SidebarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const router = useRouter();
@@ -85,14 +89,22 @@ export default function Sidebar({
     router.refresh();
   };
 
-  const currentAccount = accounts.find(a => a.id === activeAccount);
+  const currentAccount = accounts.find((a) => a.id === activeAccount);
 
   const getInitial = (label: string) => label.charAt(0).toUpperCase();
 
   const avatarColors = ['#2b5ea7', '#c23b22', '#3a7d44'];
 
   return (
-    <aside className="sidebar">
+    <aside
+      className={`sidebar ${isCollapsed ? 'is-collapsed' : ''}`}
+      style={
+        isCollapsed
+          ? { width: 0, minWidth: 0, maxWidth: 0, padding: 0, borderRight: 'none', overflow: 'hidden', opacity: 0 }
+          : (width !== undefined ? { width, minWidth: width, maxWidth: width } : undefined)
+      }
+      aria-hidden={isCollapsed}
+    >
       {/* Account Switcher */}
       <div
         className={`account-switcher ${dropdownOpen ? 'open' : ''}`}
